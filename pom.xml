@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.kiwiproject</groupId>
         <artifactId>kiwi-parent</artifactId>
-        <version>3.0.47</version>
+        <version>3.0.48</version>
     </parent>
 
     <artifactId>kiwi-test</artifactId>
@@ -29,7 +29,7 @@
     <properties>
         <!-- Versions for required dependencies -->
         <kiwi.version>5.5.0</kiwi.version>
-        <kiwi-bom.version>3.3.7</kiwi-bom.version>
+        <kiwi-bom.version>3.3.8</kiwi-bom.version>
 
         <!-- Versions for provided dependencies -->
         <embedded-postgres-binaries-bom.version>19.0.0</embedded-postgres-binaries-bom.version>
@@ -37,7 +37,7 @@
         <xmlunit.version>2.14.0</xmlunit.version>
 
         <!-- Versions for test dependencies -->
-        <memoryfilesystem.version>2.8.4</memoryfilesystem.version>
+        <memoryfilesystem.version>2.8.5</memoryfilesystem.version>
 
         <!-- Override transitive BouncyCastle version from netty-pkitesting -->
         <bouncycastle.version>1.87</bouncycastle.version>
