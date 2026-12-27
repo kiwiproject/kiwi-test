@@ -9,6 +9,7 @@ import com.codahale.metrics.health.HealthCheck;
 import io.dropwizard.core.Application;
 import io.dropwizard.core.Configuration;
 import io.dropwizard.core.setup.Environment;
+import io.dropwizard.testing.ConfigOverride;
 import io.dropwizard.testing.junit5.DropwizardAppExtension;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
@@ -65,7 +66,8 @@ class LogbackTestHelpersIntegrationTest {
     }
 
     @SuppressWarnings("unused")
-    static final DropwizardAppExtension<MyConfig> APP_EXTENSION = new DropwizardAppExtension<>(MyApp.class);
+    static final DropwizardAppExtension<MyConfig> APP_EXTENSION = new DropwizardAppExtension<>(
+            MyApp.class, null, ConfigOverride.randomPorts());
 
     private Logger logbackLogger;
     private InMemoryAppender appender;
