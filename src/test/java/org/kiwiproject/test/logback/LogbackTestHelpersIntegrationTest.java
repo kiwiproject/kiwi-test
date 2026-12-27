@@ -67,7 +67,7 @@ class LogbackTestHelpersIntegrationTest {
 
     @SuppressWarnings("unused")
     static final DropwizardAppExtension<MyConfig> APP_EXTENSION = new DropwizardAppExtension<>(
-            MyApp.class, null, ConfigOverride.randomPorts());
+            MyApp.class, null /* no config file */, ConfigOverride.randomPorts());
 
     private Logger logbackLogger;
     private InMemoryAppender appender;
