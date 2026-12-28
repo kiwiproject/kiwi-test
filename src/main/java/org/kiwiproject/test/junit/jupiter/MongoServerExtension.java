@@ -4,6 +4,7 @@ import static java.util.Objects.nonNull;
 import static org.kiwiproject.base.KiwiPreconditions.requireNotNull;
 import static org.kiwiproject.base.KiwiStrings.f;
 import static org.kiwiproject.test.mongo.MongoServerTests.startInMemoryMongoServer;
+import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -188,7 +189,8 @@ public class MongoServerExtension implements BeforeAllCallback, AfterAllCallback
     @Override
     public void beforeAll(@NonNull ExtensionContext context) {
         if (nonNull(owningContext)) {
-            LOG.trace("Server already started (we are probably inside a @Nested test class) so not doing anything");
+            LOG.trace("[{}] Server already started (we are probably inside a @Nested test class) so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = context;
@@ -223,7 +225,8 @@ public class MongoServerExtension implements BeforeAllCallback, AfterAllCallback
     @Override
     public void afterAll(@NonNull ExtensionContext context) {
         if (context != owningContext) {
-            LOG.trace("This context did not start the server so not doing anything");
+            LOG.trace("[{}] This context did not start the server so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = null;
