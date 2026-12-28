@@ -2,6 +2,7 @@ package org.kiwiproject.test.junit.jupiter;
 
 import static java.util.Comparator.reverseOrder;
 import static java.util.Objects.nonNull;
+import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import lombok.Getter;
@@ -93,7 +94,8 @@ public class H2FileBasedDatabaseExtension implements BeforeAllCallback, AfterAll
     @Override
     public void beforeAll(@NonNull ExtensionContext context) {
         if (nonNull(owningContext)) {
-            LOG.trace("A database is already in use (we are probably inside a @Nested test class) so not doing anything");
+            LOG.trace("[{}] A database is already in use (we are probably inside a @Nested test class) so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = context;
@@ -115,7 +117,8 @@ public class H2FileBasedDatabaseExtension implements BeforeAllCallback, AfterAll
     @Override
     public void afterAll(@NonNull ExtensionContext context) throws Exception {
         if (context != owningContext) {
-            LOG.trace("This context did not create the database so not deleting it");
+            LOG.trace("[{}] This context did not create the database so not deleting it",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = null;

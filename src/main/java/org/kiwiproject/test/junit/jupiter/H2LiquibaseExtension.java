@@ -1,6 +1,7 @@
 package org.kiwiproject.test.junit.jupiter;
 
 import static java.util.Objects.nonNull;
+import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -111,7 +112,8 @@ public class H2LiquibaseExtension implements BeforeAllCallback, AfterAllCallback
     @Override
     public void beforeAll(@NonNull ExtensionContext context) throws Exception {
         if (nonNull(owningContext)) {
-            LOG.trace("A database is already in use (we are probably inside a @Nested test class) so not doing anything");
+            LOG.trace("[{}] A database is already in use (we are probably inside a @Nested test class) so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = context;
@@ -134,7 +136,8 @@ public class H2LiquibaseExtension implements BeforeAllCallback, AfterAllCallback
     @Override
     public void afterAll(@NonNull ExtensionContext context) throws Exception {
         if (context != owningContext) {
-            LOG.trace("This context did not create the database so not doing anything");
+            LOG.trace("[{}] This context did not create the database so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = null;
