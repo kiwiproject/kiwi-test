@@ -86,6 +86,12 @@ public class H2LiquibaseExtension implements BeforeAllCallback, AfterAllCallback
     private H2FileBasedDatabase database;
 
     /**
+     * The context whose {@code beforeAll} set up the database, or {@code null} if it has been torn down or was
+     * never set up. JUnit also invokes the callbacks for nested classes, and those calls must do nothing.
+     */
+    private ExtensionContext owningContext;
+
+    /**
      * Construct a new instance using the given classpath location of a Liquibase migrations file.
      *
      * @param migrationClassPathLocation classpath location of Liquibase migrations file
@@ -97,17 +103,18 @@ public class H2LiquibaseExtension implements BeforeAllCallback, AfterAllCallback
     }
 
     /**
-     * If a database does not already exist, creates a new H2 file-based database and runs Liquibase migrations.
+     * Unless a database is already in use, creates a new H2 file-based database and runs Liquibase migrations.
      *
      * @param context the current extension context; never {@code null}
      * @throws Exception if any error occurs initializing the H2 database, executing migrations, or connecting
      */
     @Override
     public void beforeAll(@NonNull ExtensionContext context) throws Exception {
-        if (nonNull(database)) {
-            LOG.trace("Database exists (we are probably inside a @Nested test class) so not doing anything");
+        if (nonNull(owningContext)) {
+            LOG.trace("A database is already in use (we are probably inside a @Nested test class) so not doing anything");
             return;
         }
+        owningContext = context;
 
         LOG.trace("Invoke H2FileBasedDatabaseExtension.beforeAll() to initialize H2 database");
         h2Extension.beforeAll(context);
@@ -119,14 +126,20 @@ public class H2LiquibaseExtension implements BeforeAllCallback, AfterAllCallback
     }
 
     /**
-     * Deletes the directory where the H2 test database resides, unless exiting a nested test class.
+     * Deletes the directory where the H2 test database resides, if called with the context that created it.
      *
      * @param context the current extension context; never {@code null}
      * @throws Exception if any error occurs deleting the test database directory
      */
     @Override
     public void afterAll(@NonNull ExtensionContext context) throws Exception {
-        LOG.trace("Invoke H2FileBasedDatabaseExtension.afterAll() to shut down H2 database (if not in nested class)");
+        if (context != owningContext) {
+            LOG.trace("This context did not create the database so not doing anything");
+            return;
+        }
+        owningContext = null;
+
+        LOG.trace("Invoke H2FileBasedDatabaseExtension.afterAll() to shut down H2 database");
         h2Extension.afterAll(context);
     }
 

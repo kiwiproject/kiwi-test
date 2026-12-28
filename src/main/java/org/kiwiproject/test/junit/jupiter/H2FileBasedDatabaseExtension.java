@@ -2,8 +2,6 @@ package org.kiwiproject.test.junit.jupiter;
 
 import static java.util.Comparator.reverseOrder;
 import static java.util.Objects.nonNull;
-import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.isTestClassNested;
-import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import lombok.Getter;
@@ -82,18 +80,25 @@ public class H2FileBasedDatabaseExtension implements BeforeAllCallback, AfterAll
     private H2FileBasedDatabase database;
 
     /**
-     * Creates a new H2 file-based database if a database does not exist.
+     * The context whose {@code beforeAll} set up the database, or {@code null} if it has been torn down or was
+     * never set up. JUnit also invokes the callbacks for nested classes, and those calls must do nothing.
+     */
+    private ExtensionContext owningContext;
+
+    /**
+     * Creates a new H2 file-based database, unless one is already in use, e.g., when called for a nested test class.
      *
      * @param context extension context
      */
     @Override
     public void beforeAll(@NonNull ExtensionContext context) {
-        if (nonNull(database)) {
-            LOG.trace("A database already exists (we are probably inside a @Nested test class) so not doing anything");
+        if (nonNull(owningContext)) {
+            LOG.trace("A database is already in use (we are probably inside a @Nested test class) so not doing anything");
             return;
         }
+        owningContext = context;
 
-        LOG.trace("Database does not exist; create it");
+        LOG.trace("Create new database");
         database = H2DatabaseTestHelper.buildH2FileBasedDatabase();
 
         var namespace = createNamespace();
@@ -102,19 +107,21 @@ public class H2FileBasedDatabaseExtension implements BeforeAllCallback, AfterAll
     }
 
     /**
-     * Deletes the H2 file-based database unless exiting a nested test class.
+     * Deletes the H2 file-based database, if called with the context that created it.
      *
      * @param context extension context
      * @throws Exception if the database directory could not be deleted
      */
     @Override
     public void afterAll(@NonNull ExtensionContext context) throws Exception {
-        if (isTestClassNested(context)) {
-            LOG.trace("We're in nested class {}, so NOT deleting the database", testClassNameOrNull(context));
-        } else {
-            LOG.trace("Deleting database: {}", database);
-            deleteDirectory(database.getDirectory());
+        if (context != owningContext) {
+            LOG.trace("This context did not create the database so not deleting it");
+            return;
         }
+        owningContext = null;
+
+        LOG.trace("Deleting database: {}", database);
+        deleteDirectory(database.getDirectory());
     }
 
     private static void deleteDirectory(File directory) throws IOException {
