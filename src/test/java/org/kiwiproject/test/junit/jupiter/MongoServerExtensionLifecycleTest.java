@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.Mockito.mock;
 
 import com.mongodb.client.MongoClient;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -94,6 +95,11 @@ class MongoServerExtensionLifecycleTest {
             void shouldUseOuterClient() {
                 assertUsesSameClient();
             }
+
+            @Test
+            void shouldStartWithEmptyDatabase() {
+                assertEmptyThenInsert();
+            }
         }
 
         @Nested
@@ -102,6 +108,20 @@ class MongoServerExtensionLifecycleTest {
             void shouldUseOuterClient() {
                 assertUsesSameClient();
             }
+
+            @Test
+            void shouldStartWithEmptyDatabase() {
+                assertEmptyThenInsert();
+            }
+        }
+
+        /**
+         * Called from more than one nested class, so whichever runs second fails if the database was not dropped.
+         */
+        private static void assertEmptyThenInsert() {
+            var collection = MONGO.getTestDatabase().getCollection("things");
+            assertThat(collection.countDocuments()).isZero();
+            collection.insertOne(new Document("name", "thing"));
         }
 
         private static void assertUsesSameClient() {
