@@ -60,6 +60,27 @@ class CuratorTestingServerExtensionLifecycleTest {
         }
     }
 
+    @Test
+    void shouldNotStartClientAgain_WhenCallerAlreadyStartedIt() throws Exception {
+        var extension = CuratorTestingServerExtension.newStartingImmediately();
+        var context = mock(ExtensionContext.class);
+        var client = extension.getClient();
+        client.start();
+
+        try {
+            // A Curator client cannot be started twice, so this throws if the extension tries
+            extension.beforeAll(context);
+            assertAll(
+                    () -> assertThat(extension.getClient()).isSameAs(client),
+                    () -> assertThat(client.getState()).isEqualTo(CuratorFrameworkState.STARTED)
+            );
+        } finally {
+            extension.afterAll(context);
+        }
+
+        assertThat(client.getState()).isEqualTo(CuratorFrameworkState.STOPPED);
+    }
+
     @Nested
     class WithNestedTestClasses {
 
