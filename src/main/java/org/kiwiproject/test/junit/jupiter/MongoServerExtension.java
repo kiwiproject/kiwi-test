@@ -1,5 +1,6 @@
 package org.kiwiproject.test.junit.jupiter;
 
+import static java.util.Objects.nonNull;
 import static org.kiwiproject.base.KiwiPreconditions.requireNotNull;
 import static org.kiwiproject.base.KiwiStrings.f;
 import static org.kiwiproject.test.mongo.MongoServerTests.startInMemoryMongoServer;
@@ -23,6 +24,8 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * A JUnit Jupiter {@link org.junit.jupiter.api.extension.Extension Extension} that starts an in-memory
  * {@link MongoServer} once before all tests have run, and which shuts it down once after all tests have run.
+ * The server is shared with any {@link org.junit.jupiter.api.Nested Nested} test classes. With
+ * {@link DropTime#AFTER_ALL}, data is therefore visible across them.
  * An alternative for testing against "real" MongoDB instances is the {@link MongoDbExtension}.
  * <p>
  * By default, the in-memory test database will be dropped and re-created after each test so that each
@@ -123,6 +126,12 @@ public class MongoServerExtension implements BeforeAllCallback, AfterAllCallback
     private final ServerVersion serverVersion;
 
     /**
+     * The context whose {@code beforeAll} started the current server, or {@code null} if there is none.
+     * JUnit also invokes the callbacks for nested classes, and those calls must not start or stop anything.
+     */
+    private ExtensionContext owningContext;
+
+    /**
      * Creates a new instance that will drop and re-create the test database after each test.
      * <p>
      * The Mongo server will be set to the 4.0 version
@@ -178,6 +187,12 @@ public class MongoServerExtension implements BeforeAllCallback, AfterAllCallback
 
     @Override
     public void beforeAll(@NonNull ExtensionContext context) {
+        if (nonNull(owningContext)) {
+            LOG.trace("Server already started (we are probably inside a @Nested test class) so not doing anything");
+            return;
+        }
+        owningContext = context;
+
         mongoServer = startInMemoryMongoServer(serverVersion);
         connectionString = MongoServerTests.getConnectionString(mongoServer);
         testDatabaseName = generateTestDatabaseName();
@@ -207,6 +222,12 @@ public class MongoServerExtension implements BeforeAllCallback, AfterAllCallback
 
     @Override
     public void afterAll(@NonNull ExtensionContext context) {
+        if (context != owningContext) {
+            LOG.trace("This context did not start the server so not doing anything");
+            return;
+        }
+        owningContext = null;
+
         LOG.trace("@AfterAll: Closing Mongo client and shutting in-memory MongoServer down");
         mongoClient.close();
         mongoServer.shutdownNow();
