@@ -2,6 +2,7 @@ package org.kiwiproject.test.junit.jupiter;
 
 import static java.util.Objects.nonNull;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
+import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import lombok.Builder;
@@ -30,6 +31,11 @@ import java.util.function.UnaryOperator;
  * <p>
  * When registering this extension, you must use a {@code static} field because both {@link BeforeAllCallback}
  * and {@link AfterAllCallback} must be registered at the class level.
+ * <p>
+ * One container is started for the test class that registers this extension, and is shared by all of its
+ * {@link org.junit.jupiter.api.Nested Nested} classes. It is stopped after that test class finishes. Data
+ * committed to the database is therefore visible to later tests, including those in other nested classes,
+ * unless the tests roll back their transactions or otherwise clean up.
  * <p>
  * Example usage showing this extension used to supply the {@code DataSource} for a {@link Jdbi3Extension}:
  * <pre>
@@ -134,6 +140,12 @@ public class PostgresLiquibaseTestcontainersExtension implements BeforeAllCallba
     private SimpleSingleConnectionDataSource testDataSource;
 
     /**
+     * The context whose {@code beforeAll} started the current container, or {@code null} if there is none.
+     * JUnit also invokes the callbacks for nested classes, and those calls must not start or stop anything.
+     */
+    private ExtensionContext owningContext;
+
+    /**
      * Construct a new instance using the given Postgres Docker image and classpath location of a Liquibase
      * changelog file.
      *
@@ -200,12 +212,23 @@ public class PostgresLiquibaseTestcontainersExtension implements BeforeAllCallba
     /**
      * Start the Testcontainers Postgres container, initialize a test DataSource that connects to it, and run
      * Liquibase migrations. This test DataSource should be used in your tests to get a Connection.
+     * <p>
+     * Does nothing when a container has already been started, e.g., when called for a nested test class.
      *
      * @param context the extension context
      * @throws Exception if any error occurs while starting the container, connecting to it, or running migrations
      */
     @Override
     public void beforeAll(@NonNull ExtensionContext context) throws Exception {
+        if (nonNull(owningContext)) {
+            LOG.trace("[{}] Container already started (we are probably inside a @Nested test class) so not doing anything",
+                    testClassNameOrNull(context));
+            return;
+        }
+
+        // Set this first, so that afterAll cleans up even if something below throws an exception
+        owningContext = context;
+
         LOG.trace("Creating new PostgreSQLContainer with image {}", imageName);
         postgresContainer = new PostgreSQLContainer(
                 imageName.asCompatibleSubstituteFor("postgres"));
@@ -229,11 +252,20 @@ public class PostgresLiquibaseTestcontainersExtension implements BeforeAllCallba
 
     /**
      * Closes the Connection provided by the test DataSource, then stops the Testcontainers Postgres container.
+     * <p>
+     * Does nothing unless called with the context that started the container.
      *
      * @param context the extension context
      */
     @Override
     public void afterAll(@NonNull ExtensionContext context) {
+        if (context != owningContext) {
+            LOG.trace("[{}] This context did not start the container so not doing anything",
+                    testClassNameOrNull(context));
+            return;
+        }
+        owningContext = null;
+
         if (nonNull(testDataSource)) {
             LOG.trace("Closing test DataSource");
             testDataSource.close();
