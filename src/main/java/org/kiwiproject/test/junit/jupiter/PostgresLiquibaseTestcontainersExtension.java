@@ -2,6 +2,7 @@ package org.kiwiproject.test.junit.jupiter;
 
 import static java.util.Objects.nonNull;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
+import static org.kiwiproject.test.junit.jupiter.JupiterHelpers.testClassNameOrNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import lombok.Builder;
@@ -220,7 +221,8 @@ public class PostgresLiquibaseTestcontainersExtension implements BeforeAllCallba
     @Override
     public void beforeAll(@NonNull ExtensionContext context) throws Exception {
         if (nonNull(owningContext)) {
-            LOG.trace("Container already started (we are probably inside a @Nested test class) so not doing anything");
+            LOG.trace("[{}] Container already started (we are probably inside a @Nested test class) so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
 
@@ -258,7 +260,8 @@ public class PostgresLiquibaseTestcontainersExtension implements BeforeAllCallba
     @Override
     public void afterAll(@NonNull ExtensionContext context) {
         if (context != owningContext) {
-            LOG.trace("This context did not start the container so not doing anything");
+            LOG.trace("[{}] This context did not start the container so not doing anything",
+                    testClassNameOrNull(context));
             return;
         }
         owningContext = null;
