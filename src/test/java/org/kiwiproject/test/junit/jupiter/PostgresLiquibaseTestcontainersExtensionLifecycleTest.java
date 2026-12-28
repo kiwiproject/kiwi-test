@@ -14,8 +14,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import java.sql.SQLException;
-
 @DisplayName("PostgresLiquibaseTestcontainersExtension (Lifecycle)")
 @Testcontainers(disabledWithoutDocker = true)
 class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
@@ -100,26 +98,26 @@ class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
         }
 
         @AfterAll
-        static void shouldStillBeUsableAfterNestedClasses() throws SQLException {
+        static void shouldStillBeUsableAfterNestedClasses() {
             assertUsesSameContainer();
         }
 
         @Test
-        void shouldHaveRunningContainer() throws SQLException {
+        void shouldHaveRunningContainer() {
             assertUsesSameContainer();
         }
 
         @Nested
         class First {
             @Test
-            void shouldUseOuterContainer() throws SQLException {
+            void shouldUseOuterContainer() {
                 assertUsesSameContainer();
             }
 
             @Nested
             class Deeper {
                 @Test
-                void shouldUseOuterContainer() throws SQLException {
+                void shouldUseOuterContainer() {
                     assertUsesSameContainer();
                 }
             }
@@ -128,12 +126,12 @@ class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
         @Nested
         class Second {
             @Test
-            void shouldUseOuterContainer() throws SQLException {
+            void shouldUseOuterContainer() {
                 assertUsesSameContainer();
             }
         }
 
-        private static void assertUsesSameContainer() throws SQLException {
+        private static void assertUsesSameContainer() {
             assertAll(
                     () -> assertThat(POSTGRES.getPostgresContainer()).isSameAs(container),
                     () -> assertThat(container.isRunning()).isTrue(),
