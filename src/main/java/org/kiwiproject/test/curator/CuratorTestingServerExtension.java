@@ -1,5 +1,6 @@
 package org.kiwiproject.test.curator;
 
+import static java.util.Objects.nonNull;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 
@@ -32,14 +33,11 @@ import java.util.concurrent.TimeUnit;
  * The above finds the first open port above 1024 and uses that port for the testing server. You can also
  * specify a port to start the testing server on, but if that port is not open, an exception will be thrown.
  * <p>
- * One important thing to note is that because this uses {@link BeforeAllCallback}, any tests that use
- * {@link org.junit.jupiter.api.Nested Nested} will cause the {@link BeforeAllCallback#beforeAll(ExtensionContext)}
- * and {@link AfterAllCallback#afterAll(ExtensionContext)} lifecycle methods to be executed for each nested test
- * class. This is why the client state checks are the first thing in the beforeAll method. By skipping initialization
- * if the client is in the STARTED state, we can accommodate using nested classes. We also need to handle when the
- * state is STOPPED, which will be the case if there is more than one nested test class, and in that case we must
- * re-initialize the testing server and CuratorFramework. I am not sure if this is the "correct" way to do this in
- * Jupiter, but it works and doesn't seem like it will hurt anything.
+ * The server and client are shared with any {@link org.junit.jupiter.api.Nested Nested} test classes, and are
+ * closed after the test class that registers this extension finishes. JUnit also invokes
+ * {@link BeforeAllCallback#beforeAll(ExtensionContext)} and {@link AfterAllCallback#afterAll(ExtensionContext)}
+ * for nested classes, and those calls do nothing. If the extension is used again after closing, it creates a
+ * new server and client.
  * <p>
  * If you need the Curator {@link TestingServer} to start <em>immediately</em> instead of waiting for the normal
  * JUnit Jupiter lifecycle, you can use one of the {@link #newStartingImmediately()} factory methods. You might need
@@ -63,6 +61,11 @@ public class CuratorTestingServerExtension implements BeforeAllCallback, AfterAl
 
     @Getter
     private CuratorFramework client;
+
+    /**
+     * The context whose {@code beforeAll} took ownership of the server and client, or {@code null} if there is none.
+     */
+    private ExtensionContext owningContext;
 
     /**
      * Create a new extension that uses the first open port above 1024 that it finds.
@@ -119,15 +122,20 @@ public class CuratorTestingServerExtension implements BeforeAllCallback, AfterAl
     @Override
     public void beforeAll(ExtensionContext context) throws Exception {
         var displayName = context.getDisplayName();
+        if (nonNull(owningContext)) {
+            LOG.trace("[beforeAll: {}] Skip initialization since already started. We are probably in a @Nested test class",
+                    displayName);
+            return;
+        }
+        owningContext = context;
+
         LOG.trace("[beforeAll: {}] Initialize testing server.", displayName);
 
         if (client.getState() == CuratorFrameworkState.STARTED) {
-            LOG.trace("[beforeAll: {}] Skip initialization since client is STARTED. Maybe we are in a @Nested test class?",
-                    displayName);
+            LOG.trace("[beforeAll: {}] Skip initialization since client is STARTED", displayName);
             return;
         } else if (client.getState() == CuratorFrameworkState.STOPPED) {
-            LOG.trace("[beforeAll: {}] Re-initialize since client is STOPPED. There is probably more than one @Nested test class.",
-                    displayName);
+            LOG.trace("[beforeAll: {}] Re-initialize since client is STOPPED", displayName);
             var newPort = findOpenPortOrThrow();
             initialize(newPort, false);
         }
@@ -174,6 +182,12 @@ public class CuratorTestingServerExtension implements BeforeAllCallback, AfterAl
     @Override
     public void afterAll(ExtensionContext context) {
         var displayName = context.getDisplayName();
+        if (context != owningContext) {
+            LOG.trace("[afterAll: {}] This context did not start the server so not closing anything", displayName);
+            return;
+        }
+        owningContext = null;
+
         try {
             LOG.trace("[afterAll: {}] Closing client and test server", displayName);
             client.close();
