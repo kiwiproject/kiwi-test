@@ -1,6 +1,7 @@
 package org.kiwiproject.test.junit.jupiter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.AfterAll;
@@ -37,18 +38,24 @@ class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
             var dataSource = extension.getTestDataSource();
             try {
                 extension.beforeAll(nested);
-                assertThat(extension.getPostgresContainer()).isSameAs(container);
-                assertThat(extension.getTestDataSource()).isSameAs(dataSource);
+                assertAll(
+                        () -> assertThat(extension.getPostgresContainer()).isSameAs(container),
+                        () -> assertThat(extension.getTestDataSource()).isSameAs(dataSource)
+                );
 
                 extension.afterAll(nested);
-                assertThat(container.isRunning()).isTrue();
-                assertThat(dataSource.getConnection().isClosed()).isFalse();
+                assertAll(
+                        () -> assertThat(container.isRunning()).isTrue(),
+                        () -> assertThat(dataSource.getConnection().isClosed()).isFalse()
+                );
             } finally {
                 extension.afterAll(outer);
             }
 
-            assertThat(container.isRunning()).isFalse();
-            assertThat(dataSource.getConnection().isClosed()).isTrue();
+            assertAll(
+                    () -> assertThat(container.isRunning()).isFalse(),
+                    () -> assertThat(dataSource.getConnection().isClosed()).isTrue()
+            );
         }
 
         @Test
@@ -65,9 +72,11 @@ class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
 
             extension.beforeAll(second);
             try {
-                assertThat(extension.getPostgresContainer()).isNotSameAs(firstContainer);
-                assertThat(extension.getPostgresContainer().isRunning()).isTrue();
-                assertThat(extension.getTestDataSource().getConnection().isClosed()).isFalse();
+                assertAll(
+                        () -> assertThat(extension.getPostgresContainer()).isNotSameAs(firstContainer),
+                        () -> assertThat(extension.getPostgresContainer().isRunning()).isTrue(),
+                        () -> assertThat(extension.getTestDataSource().getConnection().isClosed()).isFalse()
+                );
             } finally {
                 extension.afterAll(second);
             }
@@ -125,9 +134,11 @@ class PostgresLiquibaseTestcontainersExtensionLifecycleTest {
         }
 
         private static void assertUsesSameContainer() throws SQLException {
-            assertThat(POSTGRES.getPostgresContainer()).isSameAs(container);
-            assertThat(container.isRunning()).isTrue();
-            assertThat(POSTGRES.getTestDataSource().getConnection().isClosed()).isFalse();
+            assertAll(
+                    () -> assertThat(POSTGRES.getPostgresContainer()).isSameAs(container),
+                    () -> assertThat(container.isRunning()).isTrue(),
+                    () -> assertThat(POSTGRES.getTestDataSource().getConnection().isClosed()).isFalse()
+            );
         }
     }
 }
