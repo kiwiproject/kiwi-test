@@ -171,7 +171,7 @@ class RecordedRequestsTest {
     private void makeRequest(String path) {
         JdkHttpClients.get(
                 HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofSeconds(5))
+                        .connectTimeout(Duration.ofSeconds(2))
                         .build(),
                 server.url(path).uri());
     }

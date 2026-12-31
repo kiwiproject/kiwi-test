@@ -169,7 +169,7 @@ class RecordedRequestsTest {
 
     private void makeRequest(String path) {
         var httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(Duration.ofSeconds(2))
                 .build();
 
         var uri = serverExtension.uri(path);
