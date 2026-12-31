@@ -146,6 +146,8 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
      * @param context extension context
      * @throws IOException if a temporary directory could not be created
      */
+    // S5443: on POSIX file systems, createTempDirectory makes a directory that only the owner can access
+    @SuppressWarnings("java:S5443")
     @Override
     public void beforeAll(@NonNull ExtensionContext context) throws IOException {
         if (nonNull(owningContext)) {
