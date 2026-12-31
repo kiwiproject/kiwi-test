@@ -1,12 +1,15 @@
 package org.kiwiproject.test.junit.jupiter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,11 +19,13 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.kiwiproject.security.KeyStoreType;
 import org.kiwiproject.test.security.CertOptions;
+import org.kiwiproject.test.security.CertificateTestHelpers;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicReference;
 
 @DisplayName("TestKeyStoresExtension")
 class TestKeyStoresExtensionTest {
@@ -116,6 +121,46 @@ class TestKeyStoresExtensionTest {
                 () -> assertThat(certDir.resolve(options.keyStoreFileName())).doesNotExist(),
                 () -> assertThat(existing).hasContent("not ours")
         );
+    }
+
+    @Test
+    void shouldDeleteTempDirectory_WhenCreationThrowsError() {
+        var extension = TestKeyStoresExtension.onFileSystem();
+        var context = newContext();
+        var tempDirectory = new AtomicReference<Path>();
+
+        try (var helpers = mockStatic(CertificateTestHelpers.class)) {
+            helpers.when(() -> CertificateTestHelpers.createKeyAndTrustStores(any(CertOptions.class)))
+                    .thenAnswer(invocation -> {
+                        CertOptions options = invocation.getArgument(0);
+                        tempDirectory.set(options.certDir());
+                        throw new NoClassDefFoundError("oops");
+                    });
+
+            assertThatThrownBy(() -> extension.beforeAll(context))
+                    .isInstanceOf(NoClassDefFoundError.class);
+        }
+
+        assertThat(tempDirectory.get()).isNotNull().doesNotExist();
+    }
+
+    @Test
+    void shouldContinueDeleting_WhenOneDeleteFails(@TempDir Path certDir) throws IOException {
+        var extension = TestKeyStoresExtension.builder().withOptions(optionsFor(certDir)).build();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        var keyStorePath = extension.getTestKeyStores().requiredKeyStorePath();
+        var trustStorePath = extension.getTestKeyStores().requiredTrustStorePath();
+
+        // A directory that is not empty cannot be deleted
+        Files.delete(keyStorePath);
+        Files.createDirectory(keyStorePath);
+        Files.writeString(keyStorePath.resolve("file.txt"), "content");
+
+        assertThatCode(() -> extension.afterAll(context)).doesNotThrowAnyException();
+
+        assertThat(trustStorePath).doesNotExist();
     }
 
     @Test

@@ -51,7 +51,10 @@ import java.util.List;
  * <p>
  * Where the stores are created:
  * <ul>
- *     <li>In memory by default, or when {@code inMemory} is used. No files are written.</li>
+ *     <li>
+ *         In memory when {@code inMemory} is used, or by default when the options have no {@code certDir}.
+ *         No files are written.
+ *     </li>
  *     <li>
  *         When {@code onFileSystem} is used and the options have no {@code certDir}, a temporary directory is
  *         created and then deleted after all tests.
@@ -63,11 +66,19 @@ import java.util.List;
  * </ul>
  * <p>
  * The stores are JKS unless the options specify otherwise.
+ * <p>
+ * Do not share one instance between test classes that run in parallel, e.g., via a static field in a base class.
+ * The stores are removed when the class that created them finishes, even if another class is still using them.
  *
  * @implNote Like {@link CertificateTestHelpers}, this requires {@code netty-pkitesting} on the classpath.
  */
 @Slf4j
 public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallback {
+
+    /**
+     * Shared by all instances, since different instances can be configured with the same {@code certDir}.
+     */
+    private static final Object CREATION_LOCK = new Object();
 
     private final boolean onFileSystem;
     private final CertOptions options;
@@ -149,19 +160,28 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
             effectiveOptions = options.toBuilder().certDir(tempDirectory).build();
         }
 
-        // Only files that don't exist yet can be ours to delete if creation fails part of the way through
-        var newFiles = storeFiles(effectiveOptions).stream()
-                .filter(Files::notExists)
-                .toList();
-
-        try {
-            testKeyStores = CertificateTestHelpers.createKeyAndTrustStores(effectiveOptions);
-        } catch (RuntimeException e) {
-            delete(newFiles);
-            throw e;
-        }
-
+        createKeyStores(effectiveOptions);
         owningContext = context;
+    }
+
+    private void createKeyStores(CertOptions effectiveOptions) {
+        // Locked so that another instance can't create the same files between the check and the creation
+        synchronized (CREATION_LOCK) {
+            // Only files that don't exist yet can be ours to delete if creation fails part of the way through
+            var newFiles = storeFiles(effectiveOptions).stream()
+                    .filter(Files::notExists)
+                    .toList();
+
+            var created = false;
+            try {
+                testKeyStores = CertificateTestHelpers.createKeyAndTrustStores(effectiveOptions);
+                created = true;
+            } finally {
+                if (!created) {
+                    delete(newFiles);
+                }
+            }
+        }
     }
 
     /**
@@ -209,16 +229,17 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
     private static void deleteRecursively(Path directory) {
         try (var paths = Files.walk(directory)) {
             paths.sorted(reverseOrder()).forEach(TestKeyStoresExtension::deleteIfExists);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        } catch (IOException | UncheckedIOException e) {
+            LOG.warn("Unable to delete directory: {}", directory, e);
         }
     }
 
+    // Failures are only logged, so that they don't stop other deletions or hide an earlier error
     private static void deleteIfExists(Path path) {
         try {
             Files.deleteIfExists(path);
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            LOG.warn("Unable to delete: {}", path, e);
         }
     }
 
