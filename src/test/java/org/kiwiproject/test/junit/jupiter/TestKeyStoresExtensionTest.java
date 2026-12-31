@@ -200,6 +200,20 @@ class TestKeyStoresExtensionTest {
     }
 
     @Test
+    void shouldNotThrow_WhenTempDirectoryIsAlreadyDeleted() throws IOException {
+        var extension = TestKeyStoresExtension.onFileSystem();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        var keyStorePath = extension.getTestKeyStores().requiredKeyStorePath();
+        Files.delete(keyStorePath);
+        Files.delete(extension.getTestKeyStores().requiredTrustStorePath());
+        Files.delete(keyStorePath.getParent());
+
+        assertThatCode(() -> extension.afterAll(context)).doesNotThrowAnyException();
+    }
+
+    @Test
     void shouldOnlyRemoveStoresForTheContextThatCreatedThem() throws IOException {
         var extension = TestKeyStoresExtension.onFileSystem();
         var owner = newContext();

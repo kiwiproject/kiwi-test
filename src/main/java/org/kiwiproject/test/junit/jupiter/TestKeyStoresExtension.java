@@ -203,13 +203,12 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
             return;
         }
 
-        var keyStorePath = testKeyStores.keyStorePath();
-        var trustStorePath = testKeyStores.trustStorePath();
+        var keyStores = testKeyStores;
         owningContext = null;
         testKeyStores = null;
 
-        if (nonNull(keyStorePath) && nonNull(trustStorePath)) {
-            delete(List.of(keyStorePath, trustStorePath));
+        if (onFileSystem) {
+            delete(List.of(keyStores.requiredKeyStorePath(), keyStores.requiredTrustStorePath()));
         }
     }
 
