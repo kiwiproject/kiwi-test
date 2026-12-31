@@ -172,6 +172,30 @@ class CertificateTestHelpersTest {
     }
 
     @Test
+    void shouldCreateInMemoryPkcs12KeyAndTrustStores() {
+        var keyStores = CertificateTestHelpers.createInMemoryPkcs12KeyAndTrustStores();
+
+        assertAll(
+                () -> assertThat(keyStores.keyStorePath()).isNull(),
+                () -> assertThat(keyStores.trustStorePath()).isNull(),
+                () -> assertThat(keyStores.keyStore().getType()).isEqualTo(PKCS12),
+                () -> assertThat(keyStores.trustStore().getType()).isEqualTo(PKCS12)
+        );
+    }
+
+    @Test
+    void shouldCreateOnDiskPkcs12KeyAndTrustStores(@TempDir Path certDir) {
+        var keyStores = CertificateTestHelpers.createPkcs12KeyAndTrustStores(certDir);
+
+        assertAll(
+                () -> assertThat(keyStores.keyStorePath()).startsWith(certDir).isRegularFile(),
+                () -> assertThat(keyStores.trustStorePath()).startsWith(certDir).isRegularFile(),
+                () -> assertThat(keyStores.keyStore().getType()).isEqualTo(PKCS12),
+                () -> assertThat(keyStores.trustStore().getType()).isEqualTo(PKCS12)
+        );
+    }
+
+    @Test
     void shouldCreateInMemoryKeyAndTrustStores() {
         var keyStores = CertificateTestHelpers.createInMemoryKeyAndTrustStores(PKCS12, PKCS12);
 

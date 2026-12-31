@@ -33,6 +33,7 @@ import java.util.function.Consumer;
 public class CertificateTestHelpers {
 
     private static final String JKS = KeyStoreType.JKS.getValue();
+    private static final String PKCS12 = KeyStoreType.PKCS12.getValue();
 
     /**
      * Create in-memory JKS key and trust stores using default values.
@@ -41,6 +42,15 @@ public class CertificateTestHelpers {
      */
     public static TestKeyStores createInMemoryJKSKeyAndTrustStores() {
         return createKeyAndTrustStores(null, JKS, JKS);
+    }
+
+    /**
+     * Create in-memory PKCS12 key and trust stores using default values.
+     *
+     * @return a {@link TestKeyStores} containing information to access the certs
+     */
+    public static TestKeyStores createInMemoryPkcs12KeyAndTrustStores() {
+        return createKeyAndTrustStores(null, PKCS12, PKCS12);
     }
 
     /**
@@ -56,7 +66,7 @@ public class CertificateTestHelpers {
     }
 
     /**
-     * Create JKS key and trust stores using the specified algorithms and write them
+     * Create JKS key and trust stores using default values and write them
      * to the specified directory or in-memory if null.
      *
      * @param certDir the directory where the certs will be stored, or null for in-memory stores
@@ -64,6 +74,17 @@ public class CertificateTestHelpers {
      */
     public static TestKeyStores createJKSKeyAndTrustStores(@Nullable Path certDir) {
         return createKeyAndTrustStores(certDir, JKS, JKS);
+    }
+
+    /**
+     * Create PKCS12 key and trust stores using default values and write them
+     * to the specified directory or in-memory if null.
+     *
+     * @param certDir the directory where the certs will be stored, or null for in-memory stores
+     * @return a {@link TestKeyStores} containing information to access the certs
+     */
+    public static TestKeyStores createPkcs12KeyAndTrustStores(@Nullable Path certDir) {
+        return createKeyAndTrustStores(certDir, PKCS12, PKCS12);
     }
 
     /**
