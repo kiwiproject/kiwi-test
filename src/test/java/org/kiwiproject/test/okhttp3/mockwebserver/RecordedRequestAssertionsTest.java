@@ -52,7 +52,7 @@ class RecordedRequestAssertionsTest {
         server = serverExtension.server();
 
         httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(100))
+                .connectTimeout(Duration.ofSeconds(2))
                 .build();
     }
 
