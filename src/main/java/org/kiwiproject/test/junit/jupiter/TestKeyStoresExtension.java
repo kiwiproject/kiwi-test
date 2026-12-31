@@ -305,7 +305,7 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
             checkState(!(Boolean.FALSE.equals(onFileSystem) && hasCertDir),
                     "inMemory cannot be used with options that have a certDir");
 
-            var useFileSystem = nonNull(onFileSystem) ? onFileSystem.booleanValue() : hasCertDir;
+            var useFileSystem = nonNull(onFileSystem) ? onFileSystem : hasCertDir;
             return new TestKeyStoresExtension(useFileSystem, options);
         }
     }
