@@ -20,7 +20,9 @@ import org.kiwiproject.test.security.TestKeyStores;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -170,12 +172,14 @@ public class TestKeyStoresExtension implements BeforeAllCallback, AfterAllCallba
         // Locked so that another instance can't create the same files between the check and the creation
         synchronized (CREATION_LOCK) {
             // Only files that don't exist yet can be ours to delete if creation fails part of the way through
-            var newFiles = storeFiles(effectiveOptions).stream()
-                    .filter(Files::notExists)
-                    .toList();
-
+            var newFiles = new ArrayList<Path>();
             var created = false;
             try {
+                // Don't follow links, since an existing link is not ours even if its target is missing
+                storeFiles(effectiveOptions).stream()
+                        .filter(path -> Files.notExists(path, LinkOption.NOFOLLOW_LINKS))
+                        .forEach(newFiles::add);
+
                 testKeyStores = CertificateTestHelpers.createKeyAndTrustStores(effectiveOptions);
                 created = true;
             } finally {

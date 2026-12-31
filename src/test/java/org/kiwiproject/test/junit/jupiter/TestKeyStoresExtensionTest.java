@@ -24,7 +24,9 @@ import org.kiwiproject.test.security.CertificateTestHelpers;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 @DisplayName("TestKeyStoresExtension")
@@ -161,6 +163,40 @@ class TestKeyStoresExtensionTest {
         assertThatCode(() -> extension.afterAll(context)).doesNotThrowAnyException();
 
         assertThat(trustStorePath).doesNotExist();
+    }
+
+    @Test
+    void shouldNotDeleteExistingDanglingSymlink_WhenCreationFails(@TempDir Path certDir) throws IOException {
+        var options = optionsFor(certDir);
+        var link = Files.createSymbolicLink(
+                certDir.resolve(options.keyStoreFileName()), certDir.resolve("missing"));
+        var extension = TestKeyStoresExtension.builder().withOptions(options).build();
+        var context = newContext();
+
+        assertThatThrownBy(() -> extension.beforeAll(context))
+                .isInstanceOf(UncheckedIOException.class);
+
+        assertThat(link).isSymbolicLink();
+    }
+
+    @Test
+    void shouldDeleteTempDirectory_WhenStoreFileNameIsInvalid() throws IOException {
+        var options = CertOptions.builder().keyStoreFileName("bad\0name").build();
+        var extension = TestKeyStoresExtension.builder().onFileSystem().withOptions(options).build();
+        var context = newContext();
+        var before = tempStoreDirectories();
+
+        assertThatThrownBy(() -> extension.beforeAll(context))
+                .isInstanceOf(InvalidPathException.class);
+
+        assertThat(tempStoreDirectories()).isSubsetOf(before);
+    }
+
+    private static List<Path> tempStoreDirectories() throws IOException {
+        try (var paths = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return paths.filter(path -> path.getFileName().toString().startsWith("test-key-stores-"))
+                    .toList();
+        }
     }
 
     @Test
