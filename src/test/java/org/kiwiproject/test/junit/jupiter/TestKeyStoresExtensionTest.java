@@ -1,0 +1,208 @@
+package org.kiwiproject.test.junit.jupiter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.kiwiproject.security.KeyStoreType;
+import org.kiwiproject.test.security.CertOptions;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+@DisplayName("TestKeyStoresExtension")
+class TestKeyStoresExtensionTest {
+
+    private static ExtensionContext newContext() {
+        return mock(ExtensionContext.class, RETURNS_DEEP_STUBS);
+    }
+
+    private static CertOptions optionsFor(Path certDir) {
+        return CertOptions.builder().certDir(certDir).build();
+    }
+
+    @Test
+    void shouldCreateInMemoryJKSStores() throws IOException {
+        var extension = TestKeyStoresExtension.inMemory();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        var keyStores = extension.getTestKeyStores();
+        extension.afterAll(context);
+
+        assertAll(
+                () -> assertThat(keyStores.keyStorePath()).isNull(),
+                () -> assertThat(keyStores.trustStorePath()).isNull(),
+                () -> assertThat(keyStores.keyStore().getType()).isEqualTo(KeyStoreType.JKS.getValue()),
+                () -> assertThat(keyStores.trustStore().getType()).isEqualTo(KeyStoreType.JKS.getValue())
+        );
+    }
+
+    @Test
+    void shouldBeInMemory_WhenBuilderDoesNotSpecifyLocation() throws IOException {
+        var extension = TestKeyStoresExtension.builder().build();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        try {
+            assertThat(extension.getTestKeyStores().keyStorePath()).isNull();
+        } finally {
+            extension.afterAll(context);
+        }
+    }
+
+    @Test
+    void shouldCreateStoresInTempDirectory_AndDeleteIt() throws IOException {
+        var extension = TestKeyStoresExtension.onFileSystem();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        var keyStorePath = extension.getTestKeyStores().requiredKeyStorePath();
+        var trustStorePath = extension.getTestKeyStores().requiredTrustStorePath();
+        assertAll(
+                () -> assertThat(keyStorePath).isRegularFile(),
+                () -> assertThat(trustStorePath).isRegularFile()
+        );
+
+        extension.afterAll(context);
+
+        assertThat(keyStorePath.getParent()).doesNotExist();
+    }
+
+    @Test
+    void shouldDeleteOnlyStoreFiles_WhenCertDirIsSupplied(@TempDir Path certDir) throws IOException {
+        var otherFile = Files.writeString(certDir.resolve("other.txt"), "keep me");
+        var extension = TestKeyStoresExtension.builder().withOptions(optionsFor(certDir)).build();
+        var context = newContext();
+
+        extension.beforeAll(context);
+        var keyStorePath = extension.getTestKeyStores().requiredKeyStorePath();
+        var trustStorePath = extension.getTestKeyStores().requiredTrustStorePath();
+        assertThat(keyStorePath).startsWith(certDir).isRegularFile();
+
+        extension.afterAll(context);
+
+        assertAll(
+                () -> assertThat(keyStorePath).doesNotExist(),
+                () -> assertThat(trustStorePath).doesNotExist(),
+                () -> assertThat(otherFile).exists()
+        );
+    }
+
+    @Test
+    void shouldDeleteOnlyFilesItWrote_WhenCreationFails(@TempDir Path certDir) throws IOException {
+        var options = optionsFor(certDir);
+        var existing = Files.writeString(certDir.resolve(options.trustStoreFileName()), "not ours");
+        var extension = TestKeyStoresExtension.builder().withOptions(options).build();
+        var context = newContext();
+
+        assertThatThrownBy(() -> extension.beforeAll(context))
+                .isInstanceOf(UncheckedIOException.class);
+        extension.afterAll(context);
+
+        assertAll(
+                () -> assertThat(certDir.resolve(options.keyStoreFileName())).doesNotExist(),
+                () -> assertThat(existing).hasContent("not ours")
+        );
+    }
+
+    @Test
+    void shouldOnlyRemoveStoresForTheContextThatCreatedThem() throws IOException {
+        var extension = TestKeyStoresExtension.onFileSystem();
+        var owner = newContext();
+        var other = newContext();
+
+        extension.beforeAll(owner);
+        var keyStores = extension.getTestKeyStores();
+        try {
+            extension.beforeAll(other);
+            extension.afterAll(other);
+            assertAll(
+                    () -> assertThat(extension.getTestKeyStores()).isSameAs(keyStores),
+                    () -> assertThat(keyStores.requiredKeyStorePath()).exists()
+            );
+        } finally {
+            extension.afterAll(owner);
+        }
+    }
+
+    @Test
+    void shouldCreateNewStores_WhenUsedAgainAfterFinishing(@TempDir Path certDir) throws IOException {
+        var extension = TestKeyStoresExtension.builder().withOptions(optionsFor(certDir)).build();
+        var first = newContext();
+        var second = newContext();
+
+        extension.beforeAll(first);
+        var firstKeyStores = extension.getTestKeyStores();
+        extension.afterAll(first);
+
+        extension.beforeAll(second);
+        try {
+            assertThat(extension.getTestKeyStores()).isNotSameAs(firstKeyStores);
+        } finally {
+            extension.afterAll(second);
+        }
+    }
+
+    @Test
+    void shouldThrow_WhenStoresAreNotAvailable() throws IOException {
+        var extension = TestKeyStoresExtension.inMemory();
+        assertThatIllegalStateException().isThrownBy(extension::getTestKeyStores);
+
+        var context = newContext();
+        extension.beforeAll(context);
+        extension.afterAll(context);
+
+        assertThatIllegalStateException().isThrownBy(extension::getTestKeyStores);
+    }
+
+    @Test
+    void shouldNotAllowInMemory_WithCertDir(@TempDir Path certDir) {
+        var builder = TestKeyStoresExtension.builder()
+                .inMemory()
+                .withOptions(optionsFor(certDir));
+
+        assertThatIllegalStateException()
+                .isThrownBy(builder::build)
+                .withMessage("inMemory cannot be used with options that have a certDir");
+    }
+
+    @Test
+    void shouldNotAllowNullOptions() {
+        var builder = TestKeyStoresExtension.builder();
+
+        assertThatIllegalArgumentException().isThrownBy(() -> builder.withOptions(null));
+    }
+
+    @Nested
+    class RegisteredInNestedClass {
+
+        @RegisterExtension
+        static final TestKeyStoresExtension KEY_STORES = TestKeyStoresExtension.onFileSystem();
+
+        @Test
+        void shouldHaveStores() {
+            assertThat(KEY_STORES.getTestKeyStores().requiredKeyStorePath()).exists();
+        }
+
+        @Nested
+        class Deeper {
+            @Test
+            void shouldShareStores() {
+                assertThat(KEY_STORES.getTestKeyStores().requiredKeyStorePath()).exists();
+            }
+        }
+    }
+}
